@@ -10,8 +10,18 @@
 <%= render 'shared/banner_ad', year: @year %>
 <%= render 'shared/music_player', year: @year %>
 
-<ul class="entry-list">
-  <% @entries.each do |entry| %>
-    <li><%= link_to entry.name, entry_path(year: @year, slug: entry.slug) %></li>
+<div class="month-list">
+  <% @entries_by_month.each_with_index do |(month, entries), index| %>
+    <details class="month" id="<%= month.strftime("%B").downcase %>" <%= "open" if index.zero? %>>
+      <summary class="month-summary">
+        <span class="month-name"><%= month.strftime("%B") %></span>
+        <span class="month-count"><%= pluralize(entries.size, "entry") %></span>
+      </summary>
+      <ul class="entry-list">
+        <% entries.each do |entry| %>
+          <li><%= link_to entry.name, entry_path(year: @year, slug: entry.slug) %></li>
+        <% end %>
+      </ul>
+    </details>
   <% end %>
-</ul>
+</div>
