@@ -19,9 +19,11 @@ class VisitorFlowTest < ActionDispatch::IntegrationTest
       follow_link "ul.year-list a", text: "2008"
       assert_response :success
       assert_select "body[data-year='2008']"
-      # Entries are listed oldest first.
-      assert_select "ul.entry-list li:nth-child(1) a", text: "2008-03-02"
-      assert_select "ul.entry-list li:nth-child(2) a", text: "2008-11-14"
+      # Entries are grouped by month, oldest first.
+      assert_select "details.month:nth-child(1) .month-name", text: "March"
+      assert_select "details.month:nth-child(1) ul.entry-list a", text: "2008-03-02"
+      assert_select "details.month:nth-child(2) .month-name", text: "November"
+      assert_select "details.month:nth-child(2) ul.entry-list a", text: "2008-11-14"
 
       follow_link "ul.entry-list a", text: "2008-11-14"
       assert_response :success

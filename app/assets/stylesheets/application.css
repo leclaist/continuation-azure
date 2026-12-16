@@ -137,6 +137,57 @@ a:hover {
 
 .entry-list a:hover { padding-left: 0.4rem; transition: padding 0.15s ease; }
 
+/* month sections (year page) */
+
+.month-list { margin-top: 1.5rem; }
+
+.month + .month { margin-top: 0.5rem; }
+
+.month-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  cursor: pointer;
+  list-style: none;
+  color: var(--color-heading);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-accent) 35%, transparent);
+  user-select: none;
+}
+
+.month-summary::-webkit-details-marker { display: none; }
+
+.month-summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 1ch;
+  transition: transform 0.15s ease;
+}
+
+.month[open] > .month-summary::before { transform: rotate(90deg); }
+
+.month-name {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.month-count {
+  margin-left: auto;
+  font-size: 0.85rem;
+  color: var(--color-accent);
+}
+
+.month-summary:hover .month-name { color: var(--color-accent); }
+
+.month .entry-list {
+  margin-top: 0;
+  padding-left: 1.75ch;
+}
+
+.month .entry-list a { font-size: 1.1rem; padding: 0.7rem 0; }
+
 /* doc content */
 
 .doc-content {
@@ -870,6 +921,17 @@ a:hover {
   color: #9B30FF;
 }
 
+[data-year="2008"] .month-summary {
+  color: #FF1493;
+  border-bottom-color: rgba(255, 20, 147, 0.35);
+  text-shadow: 0 0 10px rgba(255, 20, 147, 0.5);
+}
+
+[data-year="2008"] .month-name { font-family: Impact, "Arial Black", sans-serif; font-weight: normal; }
+
+[data-year="2008"] .month-count,
+[data-year="2008"] .month-summary:hover .month-name { color: #C084FC; }
+
 [data-year="2008"] .doc-content {
   border-left: 3px solid #FF1493;
   box-shadow: 0 0 20px rgba(255, 20, 147, 0.1), inset 0 0 30px rgba(0, 0, 0, 0.3);
@@ -965,6 +1027,17 @@ a:hover {
   content: "✦ ";
   color: #60A5FA;
 }
+
+[data-year="2009"] .month-summary {
+  color: #F0ABFF;
+  border-bottom-color: rgba(168, 85, 247, 0.4);
+  text-shadow: 0 0 10px rgba(168, 85, 247, 0.5);
+}
+
+[data-year="2009"] .month-name { font-family: Georgia, "Times New Roman", serif; }
+
+[data-year="2009"] .month-count,
+[data-year="2009"] .month-summary:hover .month-name { color: #60A5FA; }
 
 [data-year="2009"] .doc-content {
   border-left: 3px solid #A855F7;
