@@ -58,7 +58,7 @@ fly logs
 
 **Routes**: `/` → home (year list), `/:year` → entry list, `/:year/:slug` → entry
 
-**GoogleDriveService** (`app/services/google_drive_service.rb`): all Drive access. Results cached 1hr (file list) and per-file (entry HTML). Cache key is `drive/file/:id`.
+**GoogleDriveService** (`app/services/google_drive_service.rb`): all Drive access. The folder listing (`drive/files_by_year/v2`, which carries each doc's Drive `modifiedTime`) and the recordings list are cached for `REFRESH_INTERVAL` (5 min) — that's how long an edit or a new entry takes to show up. Entry HTML (`drive/file/:id/:modified_time`) and per-entry word counts (`drive/words/:id/:modified_time`) are keyed by `modifiedTime`, so a doc is re-exported only when it actually changed; the home page's total is summed from the per-entry counts. Since comments regenerate when the entry HTML's hash changes, an edit also gets fresh comments on that entry's next view after the refresh. Bump the `files_by_year` key version if `Entry`'s members change (cached Marshal'd structs with old members can't be loaded).
 
 **CommentGeneratorService** (`app/services/comment_generator_service.rb`): generates era-appropriate fake blog comments + reply threads via Claude Haiku. Comments are stored in `generated_comments` table with a SHA-256 hash of the entry HTML. Stale hash → regenerate. Requires `ANTHROPIC_API_KEY`. Commenters are persistent identities backed by the `Commenter` model (`username`, `personality`, `memory_summary`) — the prompt is given the existing roster and asked to reuse it, updating each commenter's memory after every entry so opinions/relationships evolve across entries instead of resetting each time.
 

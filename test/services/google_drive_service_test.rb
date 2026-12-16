@@ -2,7 +2,8 @@ require "test_helper"
 
 # GoogleDriveService's Drive API calls are intentionally untested (see
 # CLAUDE.md), but the logic that turns Drive file names into dates, years,
-# and URL slugs is pure — and every URL on the site depends on it.
+# and URL slugs is pure — and every URL on the site depends on it. The
+# caching tests below fake the Drive client to count exports.
 class GoogleDriveServiceTest < ActiveSupport::TestCase
   test "parse_date understands the date formats journal files are named with" do
     assert_equal Date.new(2008, 11, 14), GoogleDriveService.parse_date("2008-11-14")
@@ -62,5 +63,79 @@ class GoogleDriveServiceTest < ActiveSupport::TestCase
     assert_equal 1234, audio.size
     assert_equal audio, svc.audio_for("NOV-14-2008")
     assert_nil svc.audio_for("nov-15-2008")
+  end
+
+  test "an entry is re-exported only when Drive says it was modified" do
+    svc, exports = service_with_fake_drive("f1" => "<p>one two three</p>")
+    with_memory_cache do
+      entry = drive_entry("2008-11-14", id: "f1").tap { |e| e.modified_time = Time.utc(2026, 12, 1) }
+
+      2.times { assert_equal "<p>one two three</p>", svc.content_html(entry) }
+      assert_equal 1, exports.call
+
+      entry.modified_time = Time.utc(2026, 12, 2)
+      svc.content_html(entry)
+      assert_equal 2, exports.call
+    end
+  end
+
+  test "total word count re-exports only the entries that changed" do
+    svc, exports = service_with_fake_drive("f1" => "<p>one two three</p>", "f2" => "<p>four five</p>")
+    listing = [ drive_file("f1", "2008-11-14", Time.utc(2026, 12, 1)), drive_file("f2", "2009-01-20", Time.utc(2026, 12, 1)) ]
+    svc.define_singleton_method(:list_files) { listing }
+
+    with_memory_cache do
+      assert_equal 5, svc.total_word_count
+      assert_equal 5, svc.total_word_count
+      assert_equal 2, exports.call
+
+      listing[1] = drive_file("f2", "2009-01-20", Time.utc(2026, 12, 2))
+      travel GoogleDriveService::REFRESH_INTERVAL + 1.second do
+        assert_equal 5, svc.total_word_count
+      end
+      assert_equal 3, exports.call
+    end
+  end
+
+  test "a new doc in the folder shows up once the refresh interval passes" do
+    svc = GoogleDriveService.allocate
+    listing = [ drive_file("f1", "2008-11-14") ]
+    svc.define_singleton_method(:list_files) { listing.dup }
+
+    with_memory_cache do
+      assert_equal 1, svc.files_by_year[2008].size
+      listing << drive_file("f2", "2008-11-15")
+
+      travel GoogleDriveService::REFRESH_INTERVAL - 1.minute do
+        assert_equal 1, svc.files_by_year[2008].size
+      end
+      travel GoogleDriveService::REFRESH_INTERVAL + 1.second do
+        assert_equal 2, svc.files_by_year[2008].size
+      end
+    end
+  end
+
+  private
+
+  # The test environment uses :null_store; caching behaviour needs a real store.
+  def with_memory_cache(&)
+    Rails.stub(:cache, ActiveSupport::Cache::MemoryStore.new, &)
+  end
+
+  def drive_file(id, name, modified_time = Time.utc(2026, 12, 1))
+    OpenStruct.new(id: id, name: name, modified_time: modified_time)
+  end
+
+  # A service whose Drive client serves `docs` (id => html) and counts exports.
+  def service_with_fake_drive(docs)
+    exports = 0
+    drive = Object.new
+    drive.define_singleton_method(:export_file) do |id, _mime, download_dest:|
+      exports += 1
+      download_dest.write("<html><body>#{docs.fetch(id)}</body></html>")
+    end
+    svc = GoogleDriveService.allocate
+    svc.instance_variable_set(:@drive, drive)
+    [ svc, -> { exports } ]
   end
 end

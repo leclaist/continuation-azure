@@ -9,7 +9,7 @@ class EntriesController < ApplicationController
     return render plain: "Entry not found", status: :not_found unless entry
 
     @title = entry.name
-    @content = service.content_html(entry.id)
+    @content = service.content_html(entry)
 
     if ENV["ANTHROPIC_API_KEY"].present?
       @comments = CommentGeneratorService.new.comments_for(

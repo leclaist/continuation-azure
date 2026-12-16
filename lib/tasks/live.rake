@@ -55,7 +55,7 @@ namespace :live do
       newest = entries.max_by(&:date)
       check.call("export newest entry (#{newest&.name})") do
         raise "no dated entries" unless newest
-        text = Nokogiri::HTML(drive.content_html(newest.id, fresh: true)).text.strip
+        text = Nokogiri::HTML(drive.content_html(newest, fresh: true)).text.strip
         raise "exported HTML has no text" if text.empty?
         puts "     #{text.split.size} words"
       end
