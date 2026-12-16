@@ -7,7 +7,7 @@ class CommentsRefreshService
     entries = drive.files_by_year.values.flatten.sort_by(&:date)
 
     entries.each do |entry|
-      content = drive.content_html(entry.id)
+      content = drive.content_html(entry)
       CommentGeneratorService.new.comments_for(file_id: entry.id, year: entry.year, content_html: content)
     end
 

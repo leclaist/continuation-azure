@@ -9,7 +9,7 @@ class CommentsRefreshServiceTest < ActiveSupport::TestCase
     # commenters' memory building up in the order the entries were written.
     entries = [ drive_entry("2009-01-20"), drive_entry("2008-11-14"), drive_entry("2008-03-02") ]
     drive = drive_service_with(entries)
-    drive.define_singleton_method(:content_html) { |id| "<p>#{id}</p>" }
+    drive.define_singleton_method(:content_html) { |entry| "<p>#{entry.id}</p>" }
 
     calls = []
     generator = Object.new

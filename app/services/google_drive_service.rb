@@ -7,6 +7,16 @@ class GoogleDriveService
   SCOPE = Google::Apis::DriveV3::AUTH_DRIVE_READONLY
   AUDIO_MIME_TYPES = %w[audio/mpeg audio/mp4 audio/x-m4a].freeze
 
+  # How long until an edit, a new entry, or a new recording in Drive shows up
+  # on the site. Each refresh is one cheap folder listing — it doesn't
+  # re-download anything that hasn't changed (see content_key).
+  REFRESH_INTERVAL = 5.minutes
+
+  # Content is cached under each doc's Drive modifiedTime, so it's re-exported
+  # only when the doc actually changes. This TTL just stops superseded
+  # versions lingering in the cache forever.
+  CONTENT_TTL = 1.week
+
   def initialize
     @drive = Google::Apis::DriveV3::DriveService.new
     @drive.authorization = Google::Auth::ServiceAccountCredentials.make_creds(
@@ -16,8 +26,10 @@ class GoogleDriveService
   end
 
   # { 2008 => [Entry, ...], 2009 => [...] }
+  # Key is versioned because Entry gained modified_time — a Marshal'd struct
+  # with the old members can't be loaded back into the new one.
   def files_by_year
-    Rails.cache.fetch("drive/files_by_year", expires_in: 1.hour) do
+    Rails.cache.fetch("drive/files_by_year/v2", expires_in: REFRESH_INTERVAL) do
       list_files
         .filter_map { |f| build_entry(f) }
         .group_by(&:year)
@@ -34,10 +46,10 @@ class GoogleDriveService
 
   # Returns just the <body> HTML of the exported doc. `fresh: true` bypasses
   # (and refreshes) the cache — used by the nightly live check.
-  def content_html(file_id, fresh: false)
-    Rails.cache.fetch("drive/file/#{file_id}", expires_in: 1.hour, force: fresh) do
+  def content_html(entry, fresh: false)
+    Rails.cache.fetch(content_key(entry, "file"), expires_in: CONTENT_TTL, force: fresh) do
       io = StringIO.new
-      @drive.export_file(file_id, "text/html", download_dest: io)
+      @drive.export_file(entry.id, "text/html", download_dest: io)
       extract_body(io.string)
     end
   end
@@ -46,7 +58,7 @@ class GoogleDriveService
   # Key is versioned because AudioFile's members changed — a Marshal'd struct
   # with the old members can't be loaded back into the new one.
   def audio_by_slug
-    Rails.cache.fetch("drive/audio_by_slug/v2", expires_in: 1.hour) do
+    Rails.cache.fetch("drive/audio_by_slug/v2", expires_in: REFRESH_INTERVAL) do
       list_audio_files
         .index_by { |f| File.basename(f.name, ".*").downcase }
         .transform_values { |f| build_audio_file(f) }
@@ -65,12 +77,15 @@ class GoogleDriveService
     @drive.get_file(file_id, download_dest: ChunkWriter.new(&block), options: options)
   end
 
+  # Summed from per-entry counts that are cached like the content, so after an
+  # edit only the changed entries are re-exported and re-counted.
   def total_word_count
-    Rails.cache.fetch("drive/total_word_count", expires_in: 6.hours) do
-      files_by_year.values.flatten.sum do |entry|
-        html = content_html(entry.id)
-        Nokogiri::HTML(html).text.scan(/\S+/).size
-      end
+    files_by_year.values.flatten.sum { |entry| word_count(entry) }
+  end
+
+  def word_count(entry)
+    Rails.cache.fetch(content_key(entry, "words"), expires_in: CONTENT_TTL) do
+      Nokogiri::HTML(content_html(entry)).text.scan(/\S+/).size
     end
   end
 
@@ -86,7 +101,7 @@ class GoogleDriveService
 
   private
 
-  Entry = Struct.new(:id, :name, :date, :year, :slug, keyword_init: true)
+  Entry = Struct.new(:id, :name, :date, :year, :slug, :modified_time, keyword_init: true)
   AudioFile = Struct.new(:id, :mime_type, :size, keyword_init: true)
 
   class ChunkWriter
@@ -108,14 +123,20 @@ class GoogleDriveService
       name: file.name,
       date: date,
       year: date.year,
-      slug: self.class.to_slug(date)
+      slug: self.class.to_slug(date),
+      modified_time: file.respond_to?(:modified_time) ? file.modified_time : nil
     )
+  end
+
+  # Drive bumps modifiedTime on every edit, so a new key means new content.
+  def content_key(entry, kind)
+    "drive/#{kind}/#{entry.id}/#{entry.modified_time&.iso8601}"
   end
 
   def list_files
     result = @drive.list_files(
       q: "'#{FOLDER_ID}' in parents and trashed = false and mimeType = 'application/vnd.google-apps.document'",
-      fields: "files(id, name)",
+      fields: "files(id, name, modifiedTime)",
       page_size: 1000
     )
     result.files || []
