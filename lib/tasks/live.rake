@@ -19,6 +19,11 @@ namespace :live do
       nil
     end
 
+    check.call("database is reachable and migrated (#{ActiveRecord::Base.connection_db_config.adapter})") do
+      raise "pending migrations" if ActiveRecord::Base.connection_pool.migration_context.needs_migration?
+      puts "     visitor count #{VisitorCounter.current}, #{GeneratedComment.count} comment sets, #{Commenter.count} commenters"
+    end
+
     drive = check.call("authenticate to Drive") { GoogleDriveService.new }
 
     if drive

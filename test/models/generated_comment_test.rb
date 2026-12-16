@@ -42,4 +42,11 @@ class GeneratedCommentTest < ActiveSupport::TestCase
     assert_not dup.valid?
     assert_includes dup.errors[:file_id], "has already been taken"
   end
+
+  test "the database itself refuses a second row for the same entry" do
+    GeneratedComment.create!(file_id: "dup", year: 2008)
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      GeneratedComment.new(file_id: "dup", year: 2008).save!(validate: false)
+    end
+  end
 end

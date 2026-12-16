@@ -23,6 +23,8 @@ fly secrets set \
 
 Add `ANTHROPIC_API_KEY` to the command if it exists in `.env`.
 
+Also set `DATABASE_URL`: the app has no database fallback in production and won't boot without it. Production apps (Fly and Azure) share the production database's URL; any other environment (e.g. staging) gets its own database and login on the same Azure Postgres server — ask the user which, and never point a non-production app at the production database.
+
 5. Confirm secrets were set by running `fly secrets list --app APP_NAME`.
 6. Report which secrets were set and which were skipped (e.g. ANTHROPIC_API_KEY absent).
 

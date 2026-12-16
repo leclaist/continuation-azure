@@ -91,6 +91,42 @@ class CommentGeneratorServiceTest < ActiveSupport::TestCase
     assert_equal "new here, already annoyed", skater.memory_summary
   end
 
+  # Both production sites share one database, so another site can finish
+  # generating the same entry while this one is still waiting on the API.
+  test "comments another site saved mid-generation are updated in place, not duplicated or raised" do
+    other_site_saves = -> do
+      GeneratedComment.create!(file_id: "raced", year: 2008, content_hash: "theirs",
+                               comments_json: [ { "username" => "them", "body" => "theirs" } ].to_json)
+    end
+
+    comments, = run_comments_for(file_id: "raced", during_call: other_site_saves,
+                                 reply: { comments: [ { username: "us", body: "ours" } ], commenters: [] })
+
+    assert_equal "ours", comments.first["body"]
+    assert_equal 1, GeneratedComment.where(file_id: "raced").count
+    assert_equal "ours", GeneratedComment.for_file("raced").comments.first["body"]
+  end
+
+  test "a commenter another site created between lookup and save gets its memory updated, not a crash" do
+    Commenter.create!(username: "raced_user", personality: "theirs", memory_summary: "old")
+    lookups = 0
+    stale_lookup = ->(**attrs) do
+      lookups += 1
+      lookups == 1 ? Commenter.new(**attrs) : Commenter.find_by!(**attrs)
+    end
+
+    Commenter.stub(:find_or_initialize_by, stale_lookup) do
+      run_comments_for(file_id: "raced-commenter", reply: {
+        comments: [ { username: "raced_user", body: "hi" } ],
+        commenters: [ { username: "raced_user", personality: "ours", memory: "new" } ]
+      })
+    end
+
+    assert_equal 2, lookups
+    assert_equal 1, Commenter.where(username: "raced_user").count
+    assert_equal [ "theirs", "new" ], Commenter.find_by!(username: "raced_user").values_at(:personality, :memory_summary)
+  end
+
   test "a reply wrapped in a ```json fence is still parsed" do
     comments, = run_comments_for(file_id: "fenced", reply_text: "```json\n{\"comments\":[{\"username\":\"a\",\"body\":\"b\"}]}\n```")
 
@@ -121,13 +157,14 @@ class CommentGeneratorServiceTest < ActiveSupport::TestCase
 
   # Stubs Anthropic::Client.new with a fake that replies with `reply` (or the
   # raw `reply_text`), runs comments_for, and returns [comments, api_calls].
-  def run_comments_for(file_id:, year: 2008, content_html: "<p>hello</p>", reply: { comments: [], commenters: [] }, reply_text: nil, raise_error: nil)
+  def run_comments_for(file_id:, year: 2008, content_html: "<p>hello</p>", reply: { comments: [], commenters: [] }, reply_text: nil, raise_error: nil, during_call: nil)
     calls = 0
     text = reply_text || reply.to_json
     messages = Object.new
     messages.define_singleton_method(:create) do |**|
       calls += 1
       raise raise_error, "boom" if raise_error
+      during_call&.call
       OpenStruct.new(content: [ OpenStruct.new(type: :text, text: text) ])
     end
     fake_client = Object.new
