@@ -9,7 +9,11 @@ gem "rails", "~> 8.1.3"
 gem "json", "< 3"
 
 gem "propshaft"
+# Development and test use SQLite. Production uses one Postgres database shared
+# by the Fly and Azure deployments, so the visitor count and generated comments
+# are the same on both sites and survive deploys and restarts.
 gem "sqlite3", ">= 2.1"
+gem "pg", "~> 1.6"
 gem "puma", ">= 5.0"
 gem "importmap-rails"
 gem "turbo-rails"

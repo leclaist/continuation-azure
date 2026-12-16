@@ -32,11 +32,7 @@ class CommentGeneratorService
     comments = generate(year: year, content_html: content_html)
     return comments if comments.empty?
 
-    if cached
-      cached.update!(comments_json: comments.to_json, content_hash: hash)
-    else
-      GeneratedComment.create!(file_id: file_id, year: year, comments_json: comments.to_json, content_hash: hash)
-    end
+    save_comments(cached, file_id: file_id, year: year, comments: comments, hash: hash)
     comments
   end
 
@@ -99,6 +95,23 @@ class CommentGeneratorService
     []
   end
 
+  # Both production sites share one database, so another site (or another
+  # thread) may have saved comments for this entry while ours were generating.
+  # The unique index on file_id turns that into RecordNotUnique; whichever
+  # finished last wins, matching what an update would have done.
+  def save_comments(cached, file_id:, year:, comments:, hash:)
+    attrs = { comments_json: comments.to_json, content_hash: hash }
+    if cached
+      cached.update!(attrs)
+    else
+      GeneratedComment.create!(file_id: file_id, year: year, **attrs)
+    end
+  rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
+    raise if cached
+
+    GeneratedComment.find_by!(file_id: file_id).update!(attrs)
+  end
+
   def roster_section(roster)
     return "There are no existing commenters yet — introduce a small cast." if roster.empty?
 
@@ -113,10 +126,24 @@ class CommentGeneratorService
       username = update["username"]
       next if username.blank?
 
+      save_commenter(username, update)
+    end
+  end
+
+  # Another site may create the same new commenter between our lookup and our
+  # insert (the username index then raises); retrying finds their row and
+  # updates its memory instead.
+  def save_commenter(username, update)
+    attempts = 0
+    begin
       commenter = Commenter.find_or_initialize_by(username: username)
       commenter.personality = update["personality"] if commenter.new_record?
       commenter.memory_summary = update["memory"]
       commenter.save!
+    rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
+      attempts += 1
+      retry if attempts < 2
+      raise
     end
   end
 end

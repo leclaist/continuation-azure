@@ -178,11 +178,11 @@ az containerapp create \
     RAILS_MASTER_KEY="<from config/master.key>" \
     GOOGLE_DRIVE_FOLDER_ID="<from .env>" \
     GOOGLE_SERVICE_ACCOUNT_JSON="<from .env>" \
-    DATABASE_URL="sqlite3:///data/production.sqlite3" \
-  --volume-name sqlite-vol \
-  --volume-storage-name $STORAGE_MOUNT \
-  --volume-mount-path /data
+    DATABASE_URL=secretref:database-url \
+  --secrets database-url="<shared production Postgres URL — the same one Fly production uses>"
 ```
+
+The visitor counter and comments live in the shared Postgres database (`continuation-db`, also in `$RESOURCE_GROUP`), not on this app — there's no SQLite volume to mount.
 
 **If it already exists**, update only the image:
 
